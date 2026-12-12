@@ -1,0 +1,52 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unpack project zip
+        run: |
+          if [ ! -f "settings.gradle.kts" ] && [ ! -f "settings.gradle" ]; then
+            ZIP_FILE=$(ls *.zip 2>/dev/null | head -n 1)
+            if [ -n "$ZIP_FILE" ]; then
+              unzip -o "$ZIP_FILE"
+              rm -f "$ZIP_FILE"
+              if [ ! -f "settings.gradle.kts" ] && [ ! -f "settings.gradle" ]; then
+                SUBDIR=$(find . -maxdepth 2 -name "settings.gradle*" -exec dirname {} \; | head -n 1)
+                if [ -n "$SUBDIR" ] && [ "$SUBDIR" != "." ]; then
+                  mv "$SUBDIR"/* . 2>/dev/null || true
+                  mv "$SUBDIR"/.[!.]* . 2>/dev/null || true
+                fi
+              fi
+            fi
+          fi
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Build APK
+        run: |
+          if [ -f "./gradlew" ]; then
+            chmod +x ./gradlew
+            ./gradlew assembleDebug || gradle assembleDebug
+          else
+            gradle assembleDebug
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Aw-rp-apk
+          path: app/build/outputs/apk/debug/*.apk
